@@ -1,0 +1,14 @@
+"""
+{{ info.title }} API Client
+
+{{ info.description or 'Generated API client from OpenAPI specification' }}
+
+Version: {{ info.version }}
+"""
+
+from .client import {{ api_name | pascal_case }}Client
+from .models import *
+from .exceptions import *
+
+__version__ = "{{ info.version }}"
+__all__ = ["{{ api_name | pascal_case }}Client"]

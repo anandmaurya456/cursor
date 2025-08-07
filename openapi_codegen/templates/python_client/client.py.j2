@@ -1,0 +1,252 @@
+"""
+{{ info.title }} API Client
+
+Generated from OpenAPI specification.
+"""
+
+import json
+from typing import Any, Dict, List, Optional, Union
+from urllib.parse import urljoin
+import requests
+from requests.adapters import HTTPAdapter
+from urllib3.util.retry import Retry
+
+from .exceptions import (
+    {{ api_name | pascal_case }}HTTPError,
+    {{ api_name | pascal_case }}AuthenticationError,
+    {{ api_name | pascal_case }}AuthorizationError,
+    {{ api_name | pascal_case }}NotFoundError,
+    {{ api_name | pascal_case }}ValidationError,
+    {{ api_name | pascal_case }}ServerError,
+)
+{% if models %}
+from .models import *
+{% endif %}
+
+
+class {{ api_name | pascal_case }}Client:
+    """{{ info.title }} API client."""
+    
+    def __init__(
+        self,
+        base_url: str = "{{ base_url or 'https://api.example.com' }}",
+        api_key: Optional[str] = None,
+        timeout: int = 30,
+        retries: int = 3,
+        **kwargs
+    ):
+        """Initialize the API client.
+        
+        Args:
+            base_url: Base URL for the API
+            api_key: API key for authentication
+            timeout: Request timeout in seconds
+            retries: Number of retry attempts
+            **kwargs: Additional arguments passed to requests.Session
+        """
+        self.base_url = base_url.rstrip('/')
+        self.api_key = api_key
+        self.timeout = timeout
+        
+        # Create session with retry strategy
+        self.session = requests.Session()
+        retry_strategy = Retry(
+            total=retries,
+            status_forcelist=[429, 500, 502, 503, 504],
+            backoff_factor=1
+        )
+        adapter = HTTPAdapter(max_retries=retry_strategy)
+        self.session.mount("http://", adapter)
+        self.session.mount("https://", adapter)
+        
+        # Set default headers
+        self.session.headers.update({
+            'Content-Type': 'application/json',
+            'Accept': 'application/json',
+            'User-Agent': '{{ api_name | pascal_case }}Client/{{ api_version }}'
+        })
+        
+        # Add API key authentication if provided
+        if self.api_key:
+            self.session.headers['Authorization'] = f'Bearer {self.api_key}'
+        
+        # Apply additional session configuration
+        for key, value in kwargs.items():
+            setattr(self.session, key, value)
+    
+    def _make_request(
+        self,
+        method: str,
+        path: str,
+        params: Optional[Dict[str, Any]] = None,
+        json_data: Optional[Dict[str, Any]] = None,
+        **kwargs
+    ) -> requests.Response:
+        """Make an HTTP request.
+        
+        Args:
+            method: HTTP method
+            path: API endpoint path
+            params: Query parameters
+            json_data: JSON request body
+            **kwargs: Additional arguments passed to requests
+            
+        Returns:
+            Response object
+            
+        Raises:
+            {{ api_name | pascal_case }}HTTPError: For HTTP errors
+        """
+        url = urljoin(self.base_url + '/', path.lstrip('/'))
+        
+        try:
+            response = self.session.request(
+                method=method,
+                url=url,
+                params=params,
+                json=json_data,
+                timeout=self.timeout,
+                **kwargs
+            )
+            
+            # Handle HTTP errors
+            if response.status_code >= 400:
+                self._handle_error_response(response)
+            
+            return response
+            
+        except requests.RequestException as e:
+            raise {{ api_name | pascal_case }}HTTPError(f"Request failed: {str(e)}")
+    
+    def _handle_error_response(self, response: requests.Response) -> None:
+        """Handle HTTP error responses.
+        
+        Args:
+            response: HTTP response object
+            
+        Raises:
+            Appropriate exception based on status code
+        """
+        try:
+            error_data = response.json()
+            message = error_data.get('message', error_data.get('error', 'Unknown error'))
+        except (json.JSONDecodeError, ValueError):
+            message = response.text or f"HTTP {response.status_code} error"
+        
+        status_code = response.status_code
+        
+        if status_code == 401:
+            raise {{ api_name | pascal_case }}AuthenticationError(message, status_code, error_data)
+        elif status_code == 403:
+            raise {{ api_name | pascal_case }}AuthorizationError(message, status_code, error_data)
+        elif status_code == 404:
+            raise {{ api_name | pascal_case }}NotFoundError(message, status_code, error_data)
+        elif status_code == 422:
+            raise {{ api_name | pascal_case }}ValidationError(message, status_code, error_data)
+        elif status_code >= 500:
+            raise {{ api_name | pascal_case }}ServerError(message, status_code, error_data)
+        else:
+            raise {{ api_name | pascal_case }}HTTPError(message, status_code, error_data)
+    
+    def _parse_response(self, response: requests.Response, model_class=None) -> Any:
+        """Parse response data.
+        
+        Args:
+            response: HTTP response object
+            model_class: Pydantic model class to parse response into
+            
+        Returns:
+            Parsed response data
+        """
+        if response.status_code == 204:  # No Content
+            return None
+        
+        try:
+            data = response.json()
+        except (json.JSONDecodeError, ValueError):
+            return response.text
+        
+        if model_class and data:
+            if isinstance(data, list):
+                return [model_class(**item) for item in data]
+            else:
+                return model_class(**data)
+        
+        return data
+
+{% for operation in operations %}
+    def {{ operation.operation_id | snake_case }}(
+        self,
+        {% for param in operation.parameters %}
+        {% if param.in == 'path' %}
+        {{ param.name | snake_case }}: {{ get_python_type(param.schema or {}) }},
+        {% endif %}
+        {% endfor %}
+        {% for param in operation.parameters %}
+        {% if param.in != 'path' %}
+        {{ param.name | snake_case }}: Optional[{{ get_python_type(param.schema or {}) }}] = None,
+        {% endif %}
+        {% endfor %}
+        {% if operation.request_body %}
+        data: Optional[Dict[str, Any]] = None,
+        {% endif %}
+        **kwargs
+    ) -> Any:
+        """{{ operation.summary or operation.description or operation.operation_id }}
+        
+        {% if operation.description %}
+        {{ operation.description }}
+        {% endif %}
+        
+        Args:
+            {% for param in operation.parameters %}
+            {{ param.name | snake_case }}: {{ param.description or param.name }}
+            {% endfor %}
+            {% if operation.request_body %}
+            data: Request body data
+            {% endif %}
+            **kwargs: Additional request parameters
+            
+        Returns:
+            Response data
+        """
+        # Build path with path parameters
+        path = "{{ operation.path }}"
+        {% for param in operation.parameters %}
+        {% if param.in == 'path' %}
+        path = path.replace("{" + "{{ param.name }}" + "}", str({{ param.name | snake_case }}))
+        {% endif %}
+        {% endfor %}
+        
+        # Build query parameters
+        params = {}
+        {% for param in operation.parameters %}
+        {% if param.in == 'query' %}
+        if {{ param.name | snake_case }} is not None:
+            params["{{ param.name }}"] = {{ param.name | snake_case }}
+        {% endif %}
+        {% endfor %}
+        
+        # Build headers
+        headers = {}
+        {% for param in operation.parameters %}
+        {% if param.in == 'header' %}
+        if {{ param.name | snake_case }} is not None:
+            headers["{{ param.name }}"] = {{ param.name | snake_case }}
+        {% endif %}
+        {% endfor %}
+        
+        response = self._make_request(
+            method="{{ operation.method }}",
+            path=path,
+            params=params or None,
+            {% if operation.request_body %}
+            json_data=data,
+            {% endif %}
+            headers=headers or None,
+            **kwargs
+        )
+        
+        return self._parse_response(response)
+
+{% endfor %}
