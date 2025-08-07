@@ -1,0 +1,42 @@
+"""
+Exception classes for {{ info.title }} API client.
+"""
+
+
+class {{ api_name | pascal_case }}Exception(Exception):
+    """Base exception for {{ info.title }} API client."""
+    pass
+
+
+class {{ api_name | pascal_case }}HTTPError({{ api_name | pascal_case }}Exception):
+    """HTTP error exception."""
+    
+    def __init__(self, message: str, status_code: int = None, response: dict = None):
+        super().__init__(message)
+        self.status_code = status_code
+        self.response = response
+
+
+class {{ api_name | pascal_case }}AuthenticationError({{ api_name | pascal_case }}HTTPError):
+    """Authentication error (401)."""
+    pass
+
+
+class {{ api_name | pascal_case }}AuthorizationError({{ api_name | pascal_case }}HTTPError):
+    """Authorization error (403)."""
+    pass
+
+
+class {{ api_name | pascal_case }}NotFoundError({{ api_name | pascal_case }}HTTPError):
+    """Resource not found error (404)."""
+    pass
+
+
+class {{ api_name | pascal_case }}ValidationError({{ api_name | pascal_case }}Exception):
+    """Request validation error."""
+    pass
+
+
+class {{ api_name | pascal_case }}ServerError({{ api_name | pascal_case }}HTTPError):
+    """Server error (5xx)."""
+    pass

@@ -1,0 +1,33 @@
+"""
+Data models for {{ info.title }} API client.
+
+Generated from OpenAPI specification.
+"""
+
+from datetime import datetime
+from typing import Any, Dict, List, Optional, Union
+from uuid import UUID
+from pydantic import BaseModel, Field
+{% if models %}
+
+{% for model in models %}
+class {{ model.name | pascal_case }}(BaseModel):
+    """{{ model.description or model.name + ' model' }}"""
+    {%- if model.properties %}
+    {%- for prop_name, prop_schema in model.properties.items() %}
+    {{ prop_name | snake_case }}: {% if prop_name in model.required %}{{ get_python_type(prop_schema) }}{% else %}Optional[{{ get_python_type(prop_schema) }}] = None{% endif %}{% if prop_schema.description %} = Field(description="{{ prop_schema.description }}"){% endif %}
+    {%- endfor %}
+    {%- else %}
+    pass
+    {%- endif %}
+    
+    class Config:
+        """Pydantic configuration."""
+        allow_population_by_field_name = True
+        use_enum_values = True
+
+{% endfor %}
+{% else %}
+# No models defined in the OpenAPI specification
+pass
+{% endif %}
